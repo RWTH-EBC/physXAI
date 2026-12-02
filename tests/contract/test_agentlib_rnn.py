@@ -37,7 +37,7 @@ WARMUP = 3
 
 @pytest.mark.parametrize(
     "rnn_layer, pcnn",
-    [("RNN", False), ("GRU", False), ("LSTM", False), ("LSTM", True), ("LSTM", "flow")],
+    [("RNN", False), ("GRU", False), ("LSTM", False), ("LSTM", True), ("LSTM", "flow"), ("LSTM", "expression")],
 )
 def test_casadi_step_function_reproduces_the_rnn(rnn_layer, pcnn, tmp_path):
     csv = tmp_path / "one_room.csv"
@@ -50,7 +50,13 @@ def test_casadi_step_function_reproduces_the_rnn(rnn_layer, pcnn, tmp_path):
     # the PCNN step model has the energy accumulator as additional state
     # pcnn 'flow': the loss to T_in scaled by mDot (PCNNModel flows)
     flows = {"flows": {"T_in": "mDot"}} if pcnn == "flow" else {}
-    m = PCNNModel(heating={"load": 0.03}, losses={"T_in": 0.5}, **flows, **settings) if pcnn else RNNModel(**settings)
+    # pcnn 'expression': a heating term computed from the inputs (as a data sheet map), with exp, divide and power
+    heating = {"load": 0.03}
+    if pcnn == "expression":
+        v = px.Vars()
+        heating["q"] = None
+        flows = {"expressions": {"q": 1000.0 * (px.exp(v.mDot) - 1.0) * (v.T_in - v.T) / (1.0 + v.mDot**2)}}
+    m = PCNNModel(heating=heating, losses={"T_in": 0.5}, **flows, **settings) if pcnn else RNNModel(**settings)
     model = m.pipeline(td, plot=False, save_model=False)
     run = Run(tmp_path, "rnn")
     run.save_for_agentlib("T", prep, m, td, trained_model=model)

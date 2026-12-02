@@ -17,6 +17,12 @@ recurrent models (branch `143-feature-multistep-model-support`), which is not re
 loads single step models only. The export is verified against that branch, but not in the CI of physXAI.
 
 ### Added
+- `PCNNModel(expressions={name: expr})`: a heating or cooling term computed by a data only expression of the inputs
+  inside the step model, e.g. the heat output of a heater from its data sheet map, instead of an input column (in
+  AgentLib-MPC the inputs of a recurrent model have to be inputs of the MPC model, a heat output is usually an
+  output there). The rate is estimated on the values of the expression, its variables are no inputs of f, and an
+  expression falling with T counts in the consistency margin like a loss. Exported to AgentLib-MPC like before
+  (contract test with `exp`, divide and power).
 - `ModularANN(warm_start='frozen')`: strict residual model on a normalized `Linear` block. The weights of the data
   only terms and the bias stay at the (sign constrained) least squares solution of the warm start, only the
   trainable terms (e.g. a `px.RBF` or `px.MLP` on the residual) are fitted. Kept by a constraint

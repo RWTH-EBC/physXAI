@@ -25,6 +25,7 @@ from physXAI.models.ann.model_construction.ann_models import ClassicalANNConstru
 from physXAI.models.ann.model_construction.rbf_models import RBFModelConstruction
 from physXAI.models.ann.model_construction.residual_models import LinResidualANNConstruction
 from physXAI.models.ann.model_construction.rnn_models import (
+    PCNN_TERMS,
     PCNNTerm,
     SequenceSpec,
     build_pcnn_step_model,
@@ -1083,11 +1084,13 @@ class PCNNModel(RNNModel):
         E(k+1) = E(k) + sum a * u_heating(k) - sum d * u_cooling(k) + sum b * [V(k)] * (T_x(k) - T(k))
         D(k+1) = D(k) + f(D(k), x(k)),   T = D + E
 
-    (a loss can be scaled by a flow V, e.g. the air flow of a ventilation, see `flows`)
+    (a loss can be scaled by a flow V, e.g. the air flow of a ventilation, see `flows`; a heating or cooling input u
+    can be an expression of the inputs, e.g. the heat output of a heater from its data sheet map, see `expressions`)
 
     Since D does not depend on the controls and T_x, the prediction is physically consistent over the whole
     horizon for any f: T increases with heating, decreases with cooling and increases with T_x, if the
     parameters a, b, d are positive (enforced) and 1 - sum b > 0 per time step (checked after the training).
+    For an expression u, T increases with u; how u depends on the controls is given by the expression.
 
     The data are `PreprocessingMultiStep` sequences with the output `px.Change('T')` and T as input; T is
     fed back during the prediction (closed loop), the model warms up on the measured past, and the parameters
@@ -1103,7 +1106,8 @@ class PCNNModel(RNNModel):
     `td.physics['initial_rates']`.
 
     Args:
-        heating: {input: initial heating rate in K/h per unit of the input, or None (from the data)}.
+        heating: {input (or name of an expression, see `expressions`): initial heating rate in K/h per unit of the
+                 input, or None (from the data)}.
         cooling: {input: initial cooling rate in K/h per unit of the input, or None} (the input is a positive
                  cooling power).
         losses: {temperature input: initial loss rate in 1/h, or None}.
@@ -1111,6 +1115,12 @@ class PCNNModel(RNNModel):
                ventilation with the air flow V and the supply temperature T_x (the rate is then in 1/h per unit of
                the flow). The flow is no input of f, like the controls. Physically consistent with V >= 0; the check
                1 - sum b > 0 uses the largest flow of the training data.
+        expressions: {name of a heating or cooling term: data only expression (`physXAI.expr`, without trainable
+                     parameters, see `px.freeze`) of the inputs}: u is computed by the expression inside the step
+                     model instead of being an input, e.g. `heating={'q_heater': None}, expressions={'q_heater':
+                     map(v.u_valve, v.T_supply, v.T)}`. The variables of the expression are no inputs of f. The
+                     expression may depend on T: a u falling with T acts like a further loss, the check of the
+                     consistency then also counts the largest decrease of u per K of T in the training data.
         rnn_units: Units of the recurrent layer of f (neurons of the hidden layer for f='cmnn').
         rnn_layer: 'LSTM' (default), 'GRU' or 'RNN' (f='rnn' only).
         f: The unforced dynamics: 'rnn' (default, a recurrent layer on D and the remaining inputs, as in the paper),
@@ -1142,6 +1152,7 @@ class PCNNModel(RNNModel):
         rnn_layer: str = "LSTM",
         f: str = "rnn",
         monotonicities: dict[str, int] | None = None,
+        expressions: dict[str, Expr | dict] | None = None,
         **kwargs,
     ):
         from physXAI.models.ann.model_construction.rnn_models import PCNN_F
@@ -1178,6 +1189,28 @@ class PCNNModel(RNNModel):
         names = [*self.heating, *self.cooling, *self.losses, *self.flows.values()]
         if len(set(names)) != len(names):
             raise ValueError(f"Every input can only be part of one term, got {names}.")
+        # (configs hold the serialized expressions)
+        self.expressions: dict[str, Expr] = {
+            str(k): expr_from_config(v) if isinstance(v, dict) else v for k, v in (expressions or {}).items()
+        }
+        unknown = set(self.expressions) - set(self.heating) - set(self.cooling)
+        if unknown:
+            raise ValueError(f"expressions give heating or cooling terms, got expressions for {sorted(unknown)}.")
+        for name, expression in self.expressions.items():
+            if not isinstance(expression, Expr):
+                raise ValueError(f"The expression of '{name}' is no physXAI expression: {expression!r}.")
+            if expression.trainable or not expression.free_vars():
+                raise ValueError(
+                    f"The expression of '{name}' has to be a data only expression of the inputs (no trainable "
+                    "parameters, see px.freeze)."
+                )
+
+    def _input_values(self, name: str, rows: np.ndarray, td: TrainingDataMultiStep) -> np.ndarray:
+        """Values of the input u of a term (an input column or its expression) on rows of all inputs."""
+        if name not in self.expressions:
+            return rows[:, td.inputs.index(name)]
+        values = self.expressions[name].evaluate({c: rows[:, i] for i, c in enumerate(td.inputs)})
+        return np.broadcast_to(np.asarray(values, dtype=np.float64), (len(rows),))
 
     def _terms(self, td: TrainingDataMultiStep) -> list[PCNNTerm]:
         """The terms of the energy accumulator with their initial values per time step."""
@@ -1192,6 +1225,14 @@ class PCNNModel(RNNModel):
         kinds = (("heating", self.heating), ("cooling", self.cooling), ("loss", self.losses))
         for kind, names in (*kinds, ("flow", self.flows.values())):
             for name in names:
+                if name in self.expressions:
+                    missing = [v for v in self.expressions[name].free_vars() if v not in td.inputs]
+                    if missing:
+                        raise ValueError(
+                            f"The expression of the {kind} term '{name}' needs {missing}, which are no inputs of the "
+                            f"data {td.inputs}."
+                        )
+                    continue
                 if name not in td.inputs:
                     raise ValueError(f"The {kind} input '{name}' is not an input of the data {td.inputs}.")
                 if name == feature:
@@ -1200,9 +1241,11 @@ class PCNNModel(RNNModel):
         return [
             PCNNTerm(
                 kind,
-                td.inputs.index(name),
+                None if name in self.expressions else td.inputs.index(name),
                 initial[name] * hours,
                 td.inputs.index(self.flows[name]) if kind == "loss" and name in self.flows else None,
+                expression=self.expressions.get(name),
+                name=name,
             )
             for kind, rates in kinds
             for name in rates
@@ -1234,7 +1277,7 @@ class PCNNModel(RNNModel):
         columns, names = list(), list()
         for sign, rates in ((1.0, self.heating), (-1.0, self.cooling)):
             for name in rates:
-                columns.append(sign * now[:, td.inputs.index(name)])
+                columns.append(sign * self._input_values(name, now, td))
                 names.append(name)
         for name in self.losses:
             column = now[:, td.inputs.index(name)] - now[:, t]
@@ -1292,7 +1335,7 @@ class PCNNModel(RNNModel):
         terms = self._terms(td)
         hours = td.time_step / 3600.0
         initial = {
-            td.inputs[term.input]: value / hours
+            term.name: value / hours
             for term, value in zip(terms, pcnn_initial_values(find_step_model(model)), strict=True)
         }
         td.physics = {"parameters": self.physics_parameters(model, td), "initial_rates": initial}
@@ -1309,7 +1352,7 @@ class PCNNModel(RNNModel):
         kinds = {"heating": "heating", "cooling": "cooling", "loss": "losses"}
         parameters = {"heating": {}, "cooling": {}, "losses": {}}
         for term, value in zip(terms, per_step, strict=True):
-            parameters[kinds[term.kind]][td.inputs[term.input]] = value / hours
+            parameters[kinds[term.kind]][term.name] = value / hours
         # a loss scaled by a flow counts with the largest flow of the training data
         largest = {
             term.flow: float(np.nanmax(td.X_train_single[:, term.flow])) for term in terms if term.flow is not None
@@ -1319,6 +1362,17 @@ class PCNNModel(RNNModel):
             for term, v in zip(terms, per_step, strict=True)
             if term.kind == "loss"
         )
+        # an expression of T acts like a further loss where its term falls with T: the largest decrease per K
+        rows = np.asarray(td.X_train_single, dtype=np.float64)
+        rows = rows[np.all(np.isfinite(rows), axis=1)]
+        t = td.inputs.index(td.features[0])
+        for term, v in zip(terms, per_step, strict=True):
+            if term.expression is None or td.features[0] not in term.expression.free_vars():
+                continue
+            warmer = rows.copy()
+            warmer[:, t] += 1.0
+            slope = self._input_values(term.name, warmer, td) - self._input_values(term.name, rows, td)
+            margin -= max(float(np.max(-PCNN_TERMS[term.kind] * v * slope, initial=0.0)), 0.0)
         parameters["consistency_margin"] = margin
         if margin <= 0:
             logger.warning(
@@ -1336,6 +1390,8 @@ class PCNNModel(RNNModel):
         if self.flows:
             # only when used: configs saved before the option stay the same
             config["flows"] = self.flows
+        if self.expressions:
+            config["expressions"] = {name: expr_to_config(e) for name, e in self.expressions.items()}
         if self.f != "rnn":
             config.update({"f": self.f, "monotonicities": self.monotonicities})
         return config
