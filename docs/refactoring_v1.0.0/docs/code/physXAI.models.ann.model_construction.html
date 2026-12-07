@@ -402,26 +402,32 @@ out of the input features. Defaults to the normalized inputs.</p></li>
 
 <dl class="py class">
 <dt class="sig sig-object py" id="physXAI.models.ann.model_construction.rnn_models.PCNNTerm">
-<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">physXAI.models.ann.model_construction.rnn_models.</span></span><span class="sig-name descname"><span class="pre">PCNNTerm</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">kind</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">input</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">initial</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">flow</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/physXAI/models/ann/model_construction/rnn_models.html#PCNNTerm"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#physXAI.models.ann.model_construction.rnn_models.PCNNTerm" title="Permalink to this definition"></a></dt>
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">physXAI.models.ann.model_construction.rnn_models.</span></span><span class="sig-name descname"><span class="pre">PCNNTerm</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">kind</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">input</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">initial</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">flow</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">expression</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/physXAI/models/ann/model_construction/rnn_models.html#PCNNTerm"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#physXAI.models.ann.model_construction.rnn_models.PCNNTerm" title="Permalink to this definition"></a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
 <p>One term of the energy accumulator of a PCNN.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Variables<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>kind</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – ‘heating’ (+ s * u), ‘cooling’ (- s * u) or ‘loss’ (+ s * (T_x - T), e.g. the outside temperature).</p></li>
-<li><p><strong>input</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a>) – Index of the input feature in the sequence.</p></li>
+<li><p><strong>input</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a><em> | </em><em>None</em>) – Index of the input feature in the sequence, None for a term given by an expression.</p></li>
 <li><p><strong>initial</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Initial value of the parameter s per time step (&gt; 0). The trained parameter is
 <code class="code docutils literal notranslate"><span class="pre">initial</span> <span class="pre">*</span> <span class="pre">weight</span></code>, the weight starts at 1 (s = s0 * s~ as in Di Natale et al. 2022).</p></li>
 <li><p><strong>flow</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a><em> | </em><em>None</em>) – Only for a loss: index of a flow input (&gt;= 0) that scales the term, + s * flow * (T_x - T), e.g. the
 air flow of a ventilation with the supply temperature T_x. None: a constant conductance.</p></li>
+<li><p><strong>expression</strong> (<a class="reference internal" href="physXAI.expr.html#physXAI.expr.core.Expr" title="physXAI.expr.core.Expr"><em>physXAI.expr.core.Expr</em></a><em> | </em><em>None</em>) – Only for heating and cooling: a data only expression (<code class="code docutils literal notranslate"><span class="pre">physXAI.expr</span></code>) of the inputs giving u,
+e.g. the heat output of a heater from its data sheet map (it may depend on the predicted
+feature T). None: u is the input <code class="code docutils literal notranslate"><span class="pre">input</span></code>.</p></li>
+<li><p><strong>name</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Name of the term (the input or the name of the expression).</p></li>
 </ul>
 </dd>
 <dt class="field-even">Parameters<span class="colon">:</span></dt>
 <dd class="field-even"><ul class="simple">
 <li><p><strong>kind</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – </p></li>
-<li><p><strong>input</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a>) – </p></li>
+<li><p><strong>input</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a><em> | </em><em>None</em>) – </p></li>
 <li><p><strong>initial</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – </p></li>
 <li><p><strong>flow</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a><em> | </em><em>None</em>) – </p></li>
+<li><p><strong>expression</strong> (<a class="reference internal" href="physXAI.expr.html#physXAI.expr.core.Expr" title="physXAI.expr.core.Expr"><em>Expr</em></a><em> | </em><em>None</em>) – </p></li>
+<li><p><strong>name</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – </p></li>
 </ul>
 </dd>
 </dl>
@@ -432,7 +438,7 @@ air flow of a ventilation with the supply temperature T_x. None: a constant cond
 
 <dl class="py attribute">
 <dt class="sig sig-object py" id="physXAI.models.ann.model_construction.rnn_models.PCNNTerm.input">
-<span class="sig-name descname"><span class="pre">input</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></em><a class="headerlink" href="#physXAI.models.ann.model_construction.rnn_models.PCNNTerm.input" title="Permalink to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">input</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></em><a class="headerlink" href="#physXAI.models.ann.model_construction.rnn_models.PCNNTerm.input" title="Permalink to this definition"></a></dt>
 <dd></dd></dl>
 
 <dl class="py attribute">
@@ -444,6 +450,27 @@ air flow of a ventilation with the supply temperature T_x. None: a constant cond
 <dt class="sig sig-object py" id="physXAI.models.ann.model_construction.rnn_models.PCNNTerm.flow">
 <span class="sig-name descname"><span class="pre">flow</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#physXAI.models.ann.model_construction.rnn_models.PCNNTerm.flow" title="Permalink to this definition"></a></dt>
 <dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="physXAI.models.ann.model_construction.rnn_models.PCNNTerm.expression">
+<span class="sig-name descname"><span class="pre">expression</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="physXAI.expr.html#physXAI.expr.core.Expr" title="physXAI.expr.core.Expr"><span class="pre">Expr</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#physXAI.models.ann.model_construction.rnn_models.PCNNTerm.expression" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="physXAI.models.ann.model_construction.rnn_models.PCNNTerm.name">
+<span class="sig-name descname"><span class="pre">name</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">''</span></em><a class="headerlink" href="#physXAI.models.ann.model_construction.rnn_models.PCNNTerm.name" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="physXAI.models.ann.model_construction.rnn_models.PCNNTerm.input_indices">
+<span class="sig-name descname"><span class="pre">input_indices</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">td</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/physXAI/models/ann/model_construction/rnn_models.html#PCNNTerm.input_indices"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#physXAI.models.ann.model_construction.rnn_models.PCNNTerm.input_indices" title="Permalink to this definition"></a></dt>
+<dd><p>Indices of the inputs the term reads (input or the variables of the expression, and the flow).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)">list</a>[<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)">int</a>]</p>
+</dd>
+</dl>
+</dd></dl>
 
 </dd></dl>
 
@@ -457,8 +484,9 @@ air flow of a ventilation with the supply temperature T_x. None: a constant cond
 <dt class="sig sig-object py" id="physXAI.models.ann.model_construction.rnn_models.pcnn_f_inputs">
 <span class="sig-prename descclassname"><span class="pre">physXAI.models.ann.model_construction.rnn_models.</span></span><span class="sig-name descname"><span class="pre">pcnn_f_inputs</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">td</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">terms</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">f</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'rnn'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">monotonicities</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/physXAI/models/ann/model_construction/rnn_models.html#pcnn_f_inputs"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#physXAI.models.ann.model_construction.rnn_models.pcnn_f_inputs" title="Permalink to this definition"></a></dt>
 <dd><p>Indices of the inputs of the unforced dynamics f of a PCNN: the inputs that are no part of the energy accumulator
-(the predicted feature, the inputs of the terms and their flows), plus the inputs with a monotonicity, which may
-also be part of it (e.g. the outside temperature of a loss). ‘rnn’ also sees D, which is not counted here.</p>
+(the predicted feature, the inputs of the terms, the variables of their expressions and their flows), plus the
+inputs with a monotonicity, which may also be part of it (e.g. the outside temperature of a loss). ‘rnn’ also sees
+D, which is not counted here.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -501,8 +529,11 @@ in E, which act on the whole T. A decay of D of its own (-lambda * D) would coun
 monotone input into a negative effect after some hours, for every lambda &gt; 0. So with
 T(k+1) = T(k) + increment(T(k), …) + g(k), dT(k+1)/dT(k) = 1 - sum b &gt; 0 and g monotone, T is monotone in
 these inputs over the whole horizon.</p>
+<p>A heating or cooling input u can also be an expression of the inputs (<code class="code docutils literal notranslate"><span class="pre">PCNNTerm.expression</span></code>, e.g. a data sheet
+map of a heater, which may depend on T); it is built from the layers of <code class="code docutils literal notranslate"><span class="pre">physXAI.expr</span></code>.</p>
 <p>Only keras layers translated by AgentLib-MPC are used (input slices, constants, subtract, multiply,
-concatenate, dense, simple_rnn, lstm, gru, normalization, rescaling, add), the layer names carry their types.</p>
+concatenate, dense, simple_rnn, lstm, gru, normalization, rescaling, add, and divide and power in expressions),
+the layer names carry their types.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">

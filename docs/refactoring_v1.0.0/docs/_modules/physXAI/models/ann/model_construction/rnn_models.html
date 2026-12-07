@@ -220,17 +220,31 @@
 
 <span class="sd">    Attributes:</span>
 <span class="sd">        kind: 'heating' (+ s * u), 'cooling' (- s * u) or 'loss' (+ s * (T_x - T), e.g. the outside temperature).</span>
-<span class="sd">        input: Index of the input feature in the sequence.</span>
+<span class="sd">        input: Index of the input feature in the sequence, None for a term given by an expression.</span>
 <span class="sd">        initial: Initial value of the parameter s per time step (&gt; 0). The trained parameter is</span>
 <span class="sd">                 `initial * weight`, the weight starts at 1 (s = s0 * s~ as in Di Natale et al. 2022).</span>
 <span class="sd">        flow: Only for a loss: index of a flow input (&gt;= 0) that scales the term, + s * flow * (T_x - T), e.g. the</span>
 <span class="sd">              air flow of a ventilation with the supply temperature T_x. None: a constant conductance.</span>
+<span class="sd">        expression: Only for heating and cooling: a data only expression (`physXAI.expr`) of the inputs giving u,</span>
+<span class="sd">                    e.g. the heat output of a heater from its data sheet map (it may depend on the predicted</span>
+<span class="sd">                    feature T). None: u is the input `input`.</span>
+<span class="sd">        name: Name of the term (the input or the name of the expression).</span>
 <span class="sd">    """</span>
 
     <span class="n">kind</span><span class="p">:</span> <span class="nb">str</span>
-    <span class="nb">input</span><span class="p">:</span> <span class="nb">int</span>
+    <span class="nb">input</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span>
     <span class="n">initial</span><span class="p">:</span> <span class="nb">float</span>
-    <span class="n">flow</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span></div>
+    <span class="n">flow</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">expression</span><span class="p">:</span> <span class="n">Expr</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
+
+<div class="viewcode-block" id="PCNNTerm.input_indices"><a class="viewcode-back" href="../../../../../code/physXAI.models.ann.model_construction.html#physXAI.models.ann.model_construction.rnn_models.PCNNTerm.input_indices">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">input_indices</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">td</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Indices of the inputs the term reads (input or the variables of the expression, and the flow)."""</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">expression</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">used</span> <span class="o">=</span> <span class="p">[</span><span class="n">td</span><span class="o">.</span><span class="n">inputs</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">expression</span><span class="o">.</span><span class="n">free_vars</span><span class="p">()]</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">used</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">input</span><span class="p">]</span>
+        <span class="k">return</span> <span class="n">used</span> <span class="o">+</span> <span class="p">([</span><span class="bp">self</span><span class="o">.</span><span class="n">flow</span><span class="p">]</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">flow</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="p">[])</span></div></div>
 
 
 <span class="c1">#: Kinds of the unforced dynamics f of a PCNN (`build_pcnn_step_model`)</span>
@@ -240,8 +254,9 @@
 <div class="viewcode-block" id="pcnn_f_inputs"><a class="viewcode-back" href="../../../../../code/physXAI.models.ann.model_construction.html#physXAI.models.ann.model_construction.rnn_models.pcnn_f_inputs">[docs]</a><span class="k">def</span><span class="w"> </span><span class="nf">pcnn_f_inputs</span><span class="p">(</span><span class="n">td</span><span class="p">,</span> <span class="n">terms</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">PCNNTerm</span><span class="p">],</span> <span class="n">f</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"rnn"</span><span class="p">,</span> <span class="n">monotonicities</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">int</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Indices of the inputs of the unforced dynamics f of a PCNN: the inputs that are no part of the energy accumulator</span>
-<span class="sd">    (the predicted feature, the inputs of the terms and their flows), plus the inputs with a monotonicity, which may</span>
-<span class="sd">    also be part of it (e.g. the outside temperature of a loss). 'rnn' also sees D, which is not counted here.</span>
+<span class="sd">    (the predicted feature, the inputs of the terms, the variables of their expressions and their flows), plus the</span>
+<span class="sd">    inputs with a monotonicity, which may also be part of it (e.g. the outside temperature of a loss). 'rnn' also sees</span>
+<span class="sd">    D, which is not counted here.</span>
 <span class="sd">    """</span>
     <span class="n">monotonicities</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">monotonicities</span> <span class="ow">or</span> <span class="p">{})</span>
     <span class="n">unknown</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">monotonicities</span><span class="p">)</span> <span class="o">-</span> <span class="nb">set</span><span class="p">(</span><span class="n">td</span><span class="o">.</span><span class="n">inputs</span><span class="p">)</span>
@@ -250,7 +265,7 @@
     <span class="n">feature</span> <span class="o">=</span> <span class="n">td</span><span class="o">.</span><span class="n">inputs</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">td</span><span class="o">.</span><span class="n">features</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
     <span class="k">if</span> <span class="n">td</span><span class="o">.</span><span class="n">features</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="ow">in</span> <span class="n">monotonicities</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"f cannot be monotone in the predicted feature '</span><span class="si">{</span><span class="n">td</span><span class="o">.</span><span class="n">features</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">}</span><span class="s2">'."</span><span class="p">)</span>
-    <span class="n">used</span> <span class="o">=</span> <span class="p">{</span><span class="n">feature</span><span class="p">,</span> <span class="o">*</span><span class="p">(</span><span class="n">term</span><span class="o">.</span><span class="n">input</span> <span class="k">for</span> <span class="n">term</span> <span class="ow">in</span> <span class="n">terms</span><span class="p">),</span> <span class="o">*</span><span class="p">(</span><span class="n">term</span><span class="o">.</span><span class="n">flow</span> <span class="k">for</span> <span class="n">term</span> <span class="ow">in</span> <span class="n">terms</span> <span class="k">if</span> <span class="n">term</span><span class="o">.</span><span class="n">flow</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">)}</span>
+    <span class="n">used</span> <span class="o">=</span> <span class="p">{</span><span class="n">feature</span><span class="p">,</span> <span class="o">*</span><span class="p">(</span><span class="n">i</span> <span class="k">for</span> <span class="n">term</span> <span class="ow">in</span> <span class="n">terms</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">term</span><span class="o">.</span><span class="n">input_indices</span><span class="p">(</span><span class="n">td</span><span class="p">))}</span>
     <span class="k">return</span> <span class="p">[</span><span class="n">i</span> <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">name</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">td</span><span class="o">.</span><span class="n">inputs</span><span class="p">)</span> <span class="k">if</span> <span class="n">i</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">used</span> <span class="ow">or</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">monotonicities</span><span class="p">]</span></div>
 
 
@@ -290,8 +305,12 @@
 <span class="sd">    T(k+1) = T(k) + increment(T(k), ...) + g(k), dT(k+1)/dT(k) = 1 - sum b &gt; 0 and g monotone, T is monotone in</span>
 <span class="sd">    these inputs over the whole horizon.</span>
 
+<span class="sd">    A heating or cooling input u can also be an expression of the inputs (`PCNNTerm.expression`, e.g. a data sheet</span>
+<span class="sd">    map of a heater, which may depend on T); it is built from the layers of `physXAI.expr`.</span>
+
 <span class="sd">    Only keras layers translated by AgentLib-MPC are used (input slices, constants, subtract, multiply,</span>
-<span class="sd">    concatenate, dense, simple_rnn, lstm, gru, normalization, rescaling, add), the layer names carry their types.</span>
+<span class="sd">    concatenate, dense, simple_rnn, lstm, gru, normalization, rescaling, add, and divide and power in expressions),</span>
+<span class="sd">    the layer names carry their types.</span>
 
 <span class="sd">    Args:</span>
 <span class="sd">        config: Settings, validated by `RNNModelConstruction_config` (rnn_units, rnn_layer of f; for 'cmnn' the</span>
@@ -327,9 +346,14 @@
 
     <span class="c1"># --- physics-inspired module: increment of the energy accumulator in physical units -----------</span>
     <span class="n">temperature</span> <span class="o">=</span> <span class="n">InputSliceLayer</span><span class="p">([</span><span class="n">feature</span><span class="p">],</span> <span class="n">name</span><span class="o">=</span><span class="s2">"input_slice_pcnn_feature"</span><span class="p">)(</span><span class="n">sequence</span><span class="p">)</span>
+    <span class="c1"># expressions of terms slice their variables out of the last axis, so they work on sequences and single steps</span>
+    <span class="n">ctx</span> <span class="o">=</span> <span class="n">BuildContext</span><span class="p">(</span><span class="n">sequence</span><span class="p">,</span> <span class="n">td</span><span class="o">.</span><span class="n">inputs</span><span class="p">)</span>
     <span class="n">scaled</span> <span class="o">=</span> <span class="nb">list</span><span class="p">()</span>
     <span class="k">for</span> <span class="n">j</span><span class="p">,</span> <span class="n">term</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">terms</span><span class="p">):</span>
-        <span class="n">column</span> <span class="o">=</span> <span class="n">InputSliceLayer</span><span class="p">([</span><span class="n">term</span><span class="o">.</span><span class="n">input</span><span class="p">],</span> <span class="n">name</span><span class="o">=</span><span class="sa">f</span><span class="s2">"input_slice_pcnn_term_</span><span class="si">{</span><span class="n">j</span><span class="si">}</span><span class="s2">"</span><span class="p">)(</span><span class="n">sequence</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">term</span><span class="o">.</span><span class="n">expression</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">column</span> <span class="o">=</span> <span class="n">ctx</span><span class="o">.</span><span class="n">tensor</span><span class="p">(</span><span class="n">term</span><span class="o">.</span><span class="n">expression</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">column</span> <span class="o">=</span> <span class="n">InputSliceLayer</span><span class="p">([</span><span class="n">term</span><span class="o">.</span><span class="n">input</span><span class="p">],</span> <span class="n">name</span><span class="o">=</span><span class="sa">f</span><span class="s2">"input_slice_pcnn_term_</span><span class="si">{</span><span class="n">j</span><span class="si">}</span><span class="s2">"</span><span class="p">)(</span><span class="n">sequence</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">term</span><span class="o">.</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">"loss"</span><span class="p">:</span>
             <span class="n">column</span> <span class="o">=</span> <span class="n">keras</span><span class="o">.</span><span class="n">layers</span><span class="o">.</span><span class="n">Subtract</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="sa">f</span><span class="s2">"subtract_pcnn_gradient_</span><span class="si">{</span><span class="n">j</span><span class="si">}</span><span class="s2">"</span><span class="p">)([</span><span class="n">column</span><span class="p">,</span> <span class="n">temperature</span><span class="p">])</span>
             <span class="k">if</span> <span class="n">term</span><span class="o">.</span><span class="n">flow</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
