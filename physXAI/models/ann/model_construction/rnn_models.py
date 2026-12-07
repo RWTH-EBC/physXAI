@@ -134,17 +134,31 @@ class PCNNTerm:
 
     Attributes:
         kind: 'heating' (+ s * u), 'cooling' (- s * u) or 'loss' (+ s * (T_x - T), e.g. the outside temperature).
-        input: Index of the input feature in the sequence.
+        input: Index of the input feature in the sequence, None for a term given by an expression.
         initial: Initial value of the parameter s per time step (> 0). The trained parameter is
                  `initial * weight`, the weight starts at 1 (s = s0 * s~ as in Di Natale et al. 2022).
         flow: Only for a loss: index of a flow input (>= 0) that scales the term, + s * flow * (T_x - T), e.g. the
               air flow of a ventilation with the supply temperature T_x. None: a constant conductance.
+        expression: Only for heating and cooling: a data only expression (`physXAI.expr`) of the inputs giving u,
+                    e.g. the heat output of a heater from its data sheet map (it may depend on the predicted
+                    feature T). None: u is the input `input`.
+        name: Name of the term (the input or the name of the expression).
     """
 
     kind: str
-    input: int
+    input: int | None
     initial: float
     flow: int | None = None
+    expression: Expr | None = None
+    name: str = ""
+
+    def input_indices(self, td) -> list[int]:
+        """Indices of the inputs the term reads (input or the variables of the expression, and the flow)."""
+        if self.expression is not None:
+            used = [td.inputs.index(v) for v in self.expression.free_vars()]
+        else:
+            used = [self.input]
+        return used + ([self.flow] if self.flow is not None else [])
 
 
 #: Kinds of the unforced dynamics f of a PCNN (`build_pcnn_step_model`)
@@ -154,8 +168,9 @@ PCNN_F = ("rnn", "monotone_rnn", "cmnn")
 def pcnn_f_inputs(td, terms: list[PCNNTerm], f: str = "rnn", monotonicities: dict[str, int] | None = None) -> list[int]:
     """
     Indices of the inputs of the unforced dynamics f of a PCNN: the inputs that are no part of the energy accumulator
-    (the predicted feature, the inputs of the terms and their flows), plus the inputs with a monotonicity, which may
-    also be part of it (e.g. the outside temperature of a loss). 'rnn' also sees D, which is not counted here.
+    (the predicted feature, the inputs of the terms, the variables of their expressions and their flows), plus the
+    inputs with a monotonicity, which may also be part of it (e.g. the outside temperature of a loss). 'rnn' also sees
+    D, which is not counted here.
     """
     monotonicities = dict(monotonicities or {})
     unknown = set(monotonicities) - set(td.inputs)
@@ -164,7 +179,7 @@ def pcnn_f_inputs(td, terms: list[PCNNTerm], f: str = "rnn", monotonicities: dic
     feature = td.inputs.index(td.features[0])
     if td.features[0] in monotonicities:
         raise ValueError(f"f cannot be monotone in the predicted feature '{td.features[0]}'.")
-    used = {feature, *(term.input for term in terms), *(term.flow for term in terms if term.flow is not None)}
+    used = {feature, *(i for term in terms for i in term.input_indices(td))}
     return [i for i, name in enumerate(td.inputs) if i not in used or name in monotonicities]
 
 
@@ -204,8 +219,12 @@ def build_pcnn_step_model(
     T(k+1) = T(k) + increment(T(k), ...) + g(k), dT(k+1)/dT(k) = 1 - sum b > 0 and g monotone, T is monotone in
     these inputs over the whole horizon.
 
+    A heating or cooling input u can also be an expression of the inputs (`PCNNTerm.expression`, e.g. a data sheet
+    map of a heater, which may depend on T); it is built from the layers of `physXAI.expr`.
+
     Only keras layers translated by AgentLib-MPC are used (input slices, constants, subtract, multiply,
-    concatenate, dense, simple_rnn, lstm, gru, normalization, rescaling, add), the layer names carry their types.
+    concatenate, dense, simple_rnn, lstm, gru, normalization, rescaling, add, and divide and power in expressions),
+    the layer names carry their types.
 
     Args:
         config: Settings, validated by `RNNModelConstruction_config` (rnn_units, rnn_layer of f; for 'cmnn' the
@@ -241,9 +260,14 @@ def build_pcnn_step_model(
 
     # --- physics-inspired module: increment of the energy accumulator in physical units -----------
     temperature = InputSliceLayer([feature], name="input_slice_pcnn_feature")(sequence)
+    # expressions of terms slice their variables out of the last axis, so they work on sequences and single steps
+    ctx = BuildContext(sequence, td.inputs)
     scaled = list()
     for j, term in enumerate(terms):
-        column = InputSliceLayer([term.input], name=f"input_slice_pcnn_term_{j}")(sequence)
+        if term.expression is not None:
+            column = ctx.tensor(term.expression)
+        else:
+            column = InputSliceLayer([term.input], name=f"input_slice_pcnn_term_{j}")(sequence)
         if term.kind == "loss":
             column = keras.layers.Subtract(name=f"subtract_pcnn_gradient_{j}")([column, temperature])
             if term.flow is not None:

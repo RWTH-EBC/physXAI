@@ -280,6 +280,48 @@ def test_loss_scaled_by_a_flow(data, tmp_path):
         _train(td, losses={"T_in": 1.0}, flows={"T_in": "unknown"})
 
 
+def test_heating_by_an_expression(data, tmp_path):
+    """
+    expressions: the heat flow of the ventilation mDot * cp * (T_in - T) in W as an expression, a heating term like
+    the load. Both heat by dt / C = 0.036 K/h per W, the variables of the expression leave f, the step model is closed
+    loop exact, and the term falls with T, so the consistency margin counts it like a loss scaled by mDot.
+    """
+    _, td = data
+    v = px.Vars()
+    ventilation = 1000.0 * v.mDot * (v.T_in - v.T)
+    m, model = _train(
+        td, heating={"load": None, "q_vent": None}, losses={}, expressions={"q_vent": ventilation}, epochs=2
+    )
+    rates = td.physics["initial_rates"]
+    assert rates["load"] == pytest.approx(0.036, rel=0.05) and rates["q_vent"] == pytest.approx(0.036, rel=0.05)
+    assert set(td.physics["parameters"]["heating"]) == {"load", "q_vent"}
+    step_model = model.get_layer("rnn_step")
+    names = [layer.name for layer in step_model.layers]
+    assert all(any(s in n for s in SUPPORTED) for n in names), names
+    # f sees only T: mDot and T_in are variables of the expression
+    assert step_model.get_layer("normalization_pcnn").mean.shape[-1] == 1
+    X, initial = td.X("test")[:4], td.initial("test")[:4]
+    np.testing.assert_allclose(td.y_test_pred[:4], _rollout(step_model, X, initial), rtol=1e-4, atol=1e-4)
+
+    parameters = td.physics["parameters"]
+    per_step = parameters["heating"]["q_vent"] * td.time_step / 3600
+    largest = td.X_train_single[:, INPUTS.index("mDot")].max()
+    assert parameters["consistency_margin"] == pytest.approx(1 - per_step * 1000.0 * largest, rel=1e-4)
+
+    config = json.loads(json.dumps(m.get_config()))
+    restored = AbstractModel.model_from_config(config)
+    values = {c: td.X_train_single[:5, i] for i, c in enumerate(INPUTS)}
+    np.testing.assert_allclose(restored.expressions["q_vent"].evaluate(values), ventilation.evaluate(values))
+    assert "expressions" not in PCNNModel(heating={"load": None}).get_config()  # unchanged configs without the option
+
+    with pytest.raises(ValueError, match="heating or cooling terms"):
+        PCNNModel(losses={"T_in": None}, expressions={"T_in": ventilation})
+    with pytest.raises(ValueError, match="data only"):
+        PCNNModel(heating={"q": None}, expressions={"q": px.Param(1.0, name="c") * v.mDot})
+    with pytest.raises(ValueError, match="no inputs of the data"):
+        _train(td, heating={"q": None}, losses={}, expressions={"q": v.unknown * v.mDot})
+
+
 def test_estimated_rates_are_not_taken_from_another_series(csv):
     """Regression: the cache of the estimated initial rates belongs to one series object (not to a reused id)."""
     import pickle
